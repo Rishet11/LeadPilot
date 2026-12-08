@@ -3,7 +3,7 @@
 import json
 from datetime import datetime, timedelta
 
-import batch_processor
+import apify_client
 from tests import conftest as test_conftest
 
 from api.database import Job, JobStatus
@@ -96,29 +96,26 @@ def test_recover_stuck_running_job_marks_failed_when_attempts_exhausted(db_sessi
     assert "marked failed" in (job.error_message or "").lower()
 
 
-def test_process_job_marks_completed_with_errors_on_partial_target_failures(db_session, monkeypatch):
+def test_process_job_marks_completed_with_errors_on_partial_target_failures(db_session, monkeypatch, tmp_path):
     monkeypatch.setattr("api.worker.SessionLocal", test_conftest.TestingSessionLocal)
+    monkeypatch.chdir(tmp_path)
 
-    def fake_process_batch_targets(targets, progress_callback=None):
-        target = targets[0]
-        if target.get("city") == "Broken City":
-            raise RuntimeError("provider timeout")
-        return [
-            {
-                "name": "Healthy Lead",
-                "city": target.get("city"),
-                "category": target.get("category"),
-                "lead_score": 82,
-            }
-        ]
+    def poll_run_status(run_id, **kwargs):
+        if run_id == "Broken City":
+            raise TimeoutError("provider timeout")
+        return "SUCCEEDED"
 
-    monkeypatch.setattr(batch_processor, "process_batch_targets", fake_process_batch_targets)
+    monkeypatch.setattr(apify_client, "run_google_maps_scraper",
+                        lambda city, category, limit: {"run_id": city, "dataset_id": city})
+    monkeypatch.setattr(apify_client, "poll_run_status", poll_run_status)
+    monkeypatch.setattr(apify_client, "fetch_dataset",
+                        lambda dataset_id: [{"title": "Healthy Lead", "categoryName": "Dentist"}])
 
     job = Job(
         customer_id=1,
         job_type="google_maps",
         targets=json.dumps([
-            {"city": "Healthy City", "category": "Dentist", "limit": 10},
+            {"city": "Healthy City", "category": "Dentist", "limit": 10, "agent_mode": False},
             {"city": "Broken City", "category": "Dentist", "limit": 10},
         ]),
         status=JobStatus.PENDING.value,
@@ -132,16 +129,21 @@ def test_process_job_marks_completed_with_errors_on_partial_target_failures(db_s
     assert job.status == JobStatus.COMPLETED_WITH_ERRORS.value
     assert job.leads_found == 1
     assert "1/2 target(s) failed" in (job.error_message or "")
+    assert "provider timeout" in (job.error_message or "")
 
 
 def test_process_job_retries_when_all_targets_fail(db_session, monkeypatch):
     monkeypatch.setattr("api.worker.SessionLocal", test_conftest.TestingSessionLocal)
     monkeypatch.setenv("LEADPILOT_WORKER_MAX_ATTEMPTS", "3")
 
-    def always_fail_targets(_targets, progress_callback=None):
-        raise RuntimeError("provider unavailable")
+    def poll_run_status(run_id, **kwargs):
+        if run_id == "Fail One":
+            raise TimeoutError("provider unavailable")
+        return "TIMED-OUT"
 
-    monkeypatch.setattr(batch_processor, "process_batch_targets", always_fail_targets)
+    monkeypatch.setattr(apify_client, "run_google_maps_scraper",
+                        lambda city, category, limit: {"run_id": city, "dataset_id": city})
+    monkeypatch.setattr(apify_client, "poll_run_status", poll_run_status)
 
     job = Job(
         customer_id=1,
@@ -162,3 +164,4 @@ def test_process_job_retries_when_all_targets_fail(db_session, monkeypatch):
     assert job.next_retry_at is not None
     assert "attempt 1/3 failed" in (job.error_message or "").lower()
     assert "provider unavailable" in (job.error_message or "")
+    assert "TIMED-OUT" in (job.error_message or "")

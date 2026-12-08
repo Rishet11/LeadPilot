@@ -21,7 +21,7 @@ def load_batch_config(config_path: str = "batch_config.json") -> dict:
 def process_batch_targets(targets: list, progress_callback = None) -> list:
     """
     Process batch targets and return leads as list of dicts.
-    Used by the API for programmatic access.
+    Used by the API for programmatic access. Target errors propagate to the caller.
 
     Args:
         targets: List of dicts with 'city', 'category', 'limit' keys
@@ -38,23 +38,17 @@ def process_batch_targets(targets: list, progress_callback = None) -> list:
         category = target.get("category")
         limit = target.get("limit", 50)
 
-        try:
-            df = run_pipeline(
-                city=city,
-                category=category,
-                limit=limit,
-                dry_run=target.get("dry_run", False),
-                agent_mode=target.get("agent_mode", True),
-                progress_callback=progress_callback
-            )
+        df = run_pipeline(
+            city=city,
+            category=category,
+            limit=limit,
+            dry_run=target.get("dry_run", False),
+            agent_mode=target.get("agent_mode", True),
+            progress_callback=progress_callback
+        )
 
-            if not df.empty:
-                leads = df.to_dict('records')
-                all_leads.extend(leads)
-
-        except Exception as e:
-            logger.error("Error processing %s - %s: %s", city, category, e)
-            continue
+        if not df.empty:
+            all_leads.extend(df.to_dict('records'))
 
     return all_leads
 

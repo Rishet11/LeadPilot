@@ -9,7 +9,7 @@ LeadPilot finds local businesses, fills in missing contact emails, and scores le
 - **Google Maps.** Search by city and business category. Requests starts Apify jobs, polls their status, and fetches their results. Pandas standardizes fields, drops closed businesses, and deduplicates each result set by business name and phone. Scoring uses website presence, ratings, review counts, and business type. [Pipeline](main.py), [cleaning](cleaner.py), [scoring](scorer.py).
 - **Business websites.** The Google Maps CLI flag `--find-emails` fills missing emails. Requests fetches the homepage and, if needed, a linked contact page. BeautifulSoup parses the HTML for `mailto:` links and text, where regex finds email addresses. [Email lookup](email_scraper.py).
 - **Instagram.** Search user profiles by keyword through Apify. Regex extracts emails from bios. Scoring filters profiles based on follower count, website links, niche keywords, and whether the bio matches a city inferred from the search. [Instagram pipeline](instagram_pipeline.py).
-- **Output.** The standalone commands write CSV files to `data/leads.csv` for Google Maps and `data/instagram_leads.csv` for Instagram, plus timestamped copies. Google Maps also saves live Apify results to `data/raw.json`. The API worker saves leads from both sources in `data/leadpilot.db` (SQLite) for the dashboard.
+- **Output.** Google Maps writes `data/leads.csv` and a timestamped copy. Instagram writes `data/instagram_leads.csv` and a timestamped copy when at least one profile qualifies. If none qualify, it skips the export and keeps any previous CSVs. Google Maps also saves live Apify results to `data/raw.json`. The API worker saves leads from both sources in `data/leadpilot.db` (SQLite) for the dashboard.
 
 The dashboard supports batch jobs, target suggestions from plain-English goals, and search templates by industry. With a Gemini key, LeadPilot can draft outreach from Google Maps lead details and Instagram bios.
 
@@ -74,6 +74,8 @@ cp .env.example .env.local
 ## Usage
 
 ### CLI
+
+Run these commands from the repository root. If you are still in `frontend/`, run `cd ..` first.
 
 ```bash
 # Google Maps

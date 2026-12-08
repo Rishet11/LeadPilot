@@ -94,28 +94,22 @@ def run_pipeline(city: str, category: str, limit: int,
         raw_data = get_demo_data()
     else:
         logger.info("Fetching data from Apify...")
-        try:
-            result = run_google_maps_scraper(city, category, limit)
-            logger.info("Run ID: %s", result['run_id'])
-            logger.info("Dataset ID: %s", result['dataset_id'])
+        result = run_google_maps_scraper(city, category, limit)
+        logger.info("Run ID: %s", result['run_id'])
+        logger.info("Dataset ID: %s", result['dataset_id'])
 
-            logger.info("Waiting for scraper to complete...")
-            status = poll_run_status(result['run_id'], dataset_id=result.get('dataset_id'), progress_callback=progress_callback)
+        logger.info("Waiting for scraper to complete...")
+        status = poll_run_status(
+            result['run_id'], dataset_id=result.get('dataset_id'), progress_callback=progress_callback
+        )
 
-            if status != "SUCCEEDED":
-                logger.error("Scraping failed with status: %s", status)
-                sys.exit(1)
+        if status != "SUCCEEDED":
+            raise RuntimeError(f"Scraping failed with status: {status}")
 
-            logger.info("Fetching results...")
-            raw_data = fetch_dataset(result['dataset_id'])
+        logger.info("Fetching results...")
+        raw_data = fetch_dataset(result['dataset_id'])
 
-            # Save raw data
-            save_raw_data(raw_data)
-
-        except Exception as e:
-            logger.error("Error fetching data: %s", e)
-            logger.info("Tip: Run with --dry-run to test without API")
-            sys.exit(1)
+        save_raw_data(raw_data)
 
     logger.info("Retrieved %d results", len(raw_data))
 
@@ -148,7 +142,7 @@ def run_pipeline(city: str, category: str, limit: int,
             # Convert dictionary to match specific rows
             for url, email in found_emails.items():
                 if email:
-                    mask = df['website'] == url
+                    mask = (df['website'] == url) & (df['email'] == '')
                     df.loc[mask, 'email'] = email
                     match_count += 1
             
@@ -230,16 +224,21 @@ Examples:
     category = args.category or config.get("category", "Gym")
     limit = args.limit or config.get("limit", 100)
 
-    # Run pipeline
-    run_pipeline(
-        city=city,
-        category=category,
-        limit=limit,
-        dry_run=args.dry_run,
-        check_websites=args.check_websites,
-        agent_mode=args.agent,
-        find_emails=args.find_emails
-    )
+    try:
+        run_pipeline(
+            city=city,
+            category=category,
+            limit=limit,
+            dry_run=args.dry_run,
+            check_websites=args.check_websites,
+            agent_mode=args.agent,
+            find_emails=args.find_emails
+        )
+    except Exception as exc:
+        logger.error("Pipeline failed", error=str(exc))
+        if not args.dry_run:
+            logger.info("Tip: Run with --dry-run to test without API")
+        sys.exit(1)
 
 
 if __name__ == "__main__":
