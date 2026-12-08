@@ -5,9 +5,10 @@ import sys
 from datetime import datetime
 from unittest.mock import Mock
 
+import pandas as pd
 import pytest
 
-from main import main, run_pipeline
+from main import _export_leads, main, run_pipeline
 
 
 def test_cli_exits_with_error_when_apify_times_out(monkeypatch):
@@ -40,12 +41,25 @@ def test_empty_maps_run_replaces_latest_csv_and_writes_timestamped_csv(monkeypat
     monkeypatch.setattr("scorer.score_dataframe", score)
     main()
 
-    for path in (latest, data_dir / "leads_20260101_000001.csv"):
+    timestamped, = data_dir.glob("leads_20260101_000001*.csv")
+    for path in (latest, timestamped):
         with path.open(newline="") as csv_file:
             rows = csv.DictReader(csv_file)
             assert {"name", "email", "lead_score", "source"} <= set(rows.fieldnames)
             assert list(rows) == []
     score.assert_not_called()
+
+
+def test_exports_in_the_same_second_keep_both_timestamped_csvs(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("main.datetime", Mock(now=lambda: datetime(2026, 1, 1)))
+
+    _export_leads(pd.DataFrame({"name": ["First Lead"]}))
+    _export_leads(pd.DataFrame({"name": ["Second Lead"]}))
+
+    timestamped = list((tmp_path / "data").glob("leads_20260101_000000*.csv"))
+    assert len(timestamped) == 2
+    assert {pd.read_csv(path).at[0, "name"] for path in timestamped} == {"First Lead", "Second Lead"}
 
 
 def test_batch_cli_writes_failure_report_and_exits_one(monkeypatch, tmp_path, caplog):

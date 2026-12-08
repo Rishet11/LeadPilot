@@ -20,6 +20,7 @@ import sys
 import json
 import argparse
 from datetime import datetime
+from uuid import uuid4
 
 from dotenv import load_dotenv
 from logger import setup_logger
@@ -178,7 +179,7 @@ def _export_leads(df):
 
     # Always export CSV
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    csv_path = f"data/leads_{timestamp}.csv"
+    csv_path = f"data/leads_{timestamp}_{uuid4().hex}.csv"
     export_csv(df, csv_path)
 
     # Also save as latest
