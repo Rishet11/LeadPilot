@@ -1,32 +1,19 @@
-# LeadPilot 🚀
+# LeadPilot
 
-**Autonomous B2B Lead Generation Engine for Agencies**
+LeadPilot finds local businesses, fills in missing contact emails, and scores leads for review in a dashboard or CSV.
 
-LeadPilot is an AI-powered lead generation platform that automates prospecting, filtering, and personalized outreach for B2B sales teams. It identifies high-value leads with poor digital presence and generates hyper-personalized messages to maximize conversion rates.
+[LeadPilot web app](https://lead-pilot-ten.vercel.app)
 
----
+## Pipeline
 
-## ⚡ Features
+- **Google Maps.** Search by city and business category. Requests starts Apify jobs, polls their status, and fetches their results. Pandas standardizes fields, drops closed businesses, and deduplicates each result set by business name and phone. Scoring uses website presence, ratings, review counts, and business type. [Pipeline](main.py), [cleaning](cleaner.py), [scoring](scorer.py).
+- **Business websites.** The Google Maps CLI flag `--find-emails` fills missing emails. Requests fetches the homepage and, if needed, a linked contact page. BeautifulSoup parses the HTML for `mailto:` links and text, where regex finds email addresses. [Email lookup](email_scraper.py).
+- **Instagram.** Search user profiles by keyword through Apify. Regex extracts emails from bios. Scoring filters profiles based on follower count, website links, niche keywords, and whether the bio matches a city inferred from the search. [Instagram pipeline](instagram_pipeline.py).
+- **Output.** The standalone commands write CSV files to `data/leads.csv` for Google Maps and `data/instagram_leads.csv` for Instagram, plus timestamped copies. Google Maps also saves live Apify results to `data/raw.json`. The API worker saves leads from both sources in `data/leadpilot.db` (SQLite) for the dashboard.
 
-### 🔍 Multi-Source Discovery
-- **Google Maps**: Scrapes businesses by city and category (e.g., "Dentists in London") via Apify.
-- **Instagram**: Finds niche businesses via hashtag/keyword search (e.g., "home baker dubai").
-- **Email Finder**: Built-in crawler visits business websites to extract contact emails.
+The dashboard supports batch jobs, target suggestions from plain-English goals, and search templates by industry. With a Gemini key, LeadPilot can draft outreach from Google Maps lead details and Instagram bios.
 
-### 🧠 AI Intelligence (Powered by Gemini)
-- **Smart Scoring**: Filters out low-value prospects. Prioritizes businesses with high review counts but no website or poor social presence.
-- **Auto-Personalization**: Reads customer reviews to generate "Human-like" outreach messages (e.g., "Saw your customers love the pastry but hate the wait times...").
-- **Configurable Models**: Switch between Gemini models (e.g., `gemini-2.0-flash`, `gemini-3-flash`) via environment variables.
-- **Target Builder + Niche Playbooks**: Convert plain-English goals into scrape targets, or launch prebuilt vertical templates in one click.
-
-### ⚙️ Automation & Scale
-- **Batch Processing**: Run scraping jobs for multiple cities and categories in one go.
-- **Daily Cron**: Automated script (`run_daily.sh`) for recurring lead generation.
-- **API-First**: Full FastAPI backend for integration.
-
----
-
-## 🛠️ Tech Stack
+## Tech stack
 
 | Layer | Technology |
 |-------|------------|
@@ -34,26 +21,26 @@ LeadPilot is an AI-powered lead generation platform that automates prospecting, 
 | **Backend API** | FastAPI, Uvicorn |
 | **Core Logic** | Python 3.11+, Pandas |
 | **AI Engine** | Google Gemini (via `google-genai`) |
-| **Scraping** | Apify Client, BeautifulSoup4 |
+| **Scraping** | Apify REST API, Requests, BeautifulSoup4 |
 | **Container** | Docker |
 
 ---
 
-## 🚀 Installation
+## Installation
 
 ### Prerequisites
-- Node.js 18+
+- Node.js 22 for the frontend
 - Python 3.11+
 - Apify Account (for scraping)
 - Google AI Studio Key (for Gemini)
 
-### 1. Clone Repository
+### 1. Clone the repository
 ```bash
 git clone https://github.com/Rishet11/LeadPilot.git
 cd LeadPilot
 ```
 
-### 2. Backend Setup
+### 2. Set up the backend
 ```bash
 # Create and activate virtual env (Python 3.11+)
 python3.11 -m venv venv
@@ -65,13 +52,13 @@ pip install -r requirements.txt
 # Configure environment
 cp .env.example .env
 ```
-**Edit `.env`** with your keys:
+Set these values in `.env`.
 - `APIFY_API_TOKEN`
 - `GEMINI_API_KEY`
 - `GOOGLE_CLIENT_ID` (for Google login)
 - `GEMINI_MODEL_NAME` (optional, defaults to `gemini-2.0-flash`)
 
-### 3. Frontend Setup
+### 3. Set up the frontend
 ```bash
 cd frontend
 npm install
@@ -84,54 +71,56 @@ cp .env.example .env.local
 
 ---
 
-## 🏃 Usage
+## Usage
 
-### Option 1: CLI (Quick Start)
-Run the pipeline directly from your terminal:
+### CLI
 
 ```bash
-# Basic run
+# Google Maps
 python main.py --city "London" --category "Gym" --limit 20
 
-# Full power (AI + Email Finding)
-python main.py --city "Austin" --category "Plumber" --agent --find-emails
+# Google Maps with website email lookup
+python main.py --city "Austin" --category "Plumber" --find-emails
+
+# Instagram targets from the sample batch config
+python instagram_pipeline.py instagram_batch_config.json
 ```
 
-### Option 2: Full Application (Server + UI)
+### Dashboard
 
-**Terminal 1 (Backend):**
+Start the API, worker, and frontend in separate terminals.
+
+**API**
 ```bash
 uvicorn api.main:app --reload
 ```
 
-**Terminal 2 (Worker):**
+**Worker**
 ```bash
 python worker.py
 ```
 
-**Terminal 3 (Frontend):**
+**Frontend**
 ```bash
 cd frontend
 npm run dev
 ```
 Access the dashboard at `http://localhost:3000`.
 
-### Option 2b: One command
+Or start all three with `make dev`.
+
 ```bash
 make dev
 ```
-This starts API, worker, and frontend together.
 
-### Option 3: Docker
+### Docker
 ```bash
 docker-compose up --build
 ```
 
-This now starts `api`, `worker`, and `frontend`.
-
 ---
 
-## 📁 Project Structure
+## Project structure
 
 ```
 LeadPilot/
@@ -141,31 +130,26 @@ LeadPilot/
 ├── frontend/            # Next.js 16 Application
 ├── data/                # Generated CSVs and JSONs
 ├── logs/                # Runtime logs
-├── scripts/             # Helper scripts (verification, tests)
+├── scripts/             # Manual checks and utility scripts
 ├── main.py              # CLI entry point
 ├── lead_agent.py        # Gemini AI Logic
 ├── instagram_pipeline.py# Instagram specific logic
 ├── email_scraper.py     # Website crawler
-└── run_daily.sh         # Automation script
+└── tests/               # Pytest suite
 ```
 
 ---
 
-## 🧪 Testing
-
-Run the test suite to ensure everything is working:
+## Testing
 
 ```bash
-pytest tests/
+PYTHON_DOTENV_DISABLED=1 python -m pytest tests/
 ```
 
-To verify the Gemini model configuration specifically:
-```bash
-PYTHONPATH=. python3 scripts/verify_model_refactor.py
-```
+GitHub Actions runs the suite on Python 3.11 with network sockets disabled. The manual Gemini checks in `scripts/test_*.py` run outside pytest because they can call the live Gemini API and require a key.
 
 ---
 
-## 📜 License
+## License
 
 MIT License. Built by [Rishet Mehra](https://github.com/Rishet11).

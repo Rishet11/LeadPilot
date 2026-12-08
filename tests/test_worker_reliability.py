@@ -99,7 +99,7 @@ def test_recover_stuck_running_job_marks_failed_when_attempts_exhausted(db_sessi
 def test_process_job_marks_completed_with_errors_on_partial_target_failures(db_session, monkeypatch):
     monkeypatch.setattr("api.worker.SessionLocal", test_conftest.TestingSessionLocal)
 
-    def fake_process_batch_targets(targets):
+    def fake_process_batch_targets(targets, progress_callback=None):
         target = targets[0]
         if target.get("city") == "Broken City":
             raise RuntimeError("provider timeout")
@@ -138,7 +138,7 @@ def test_process_job_retries_when_all_targets_fail(db_session, monkeypatch):
     monkeypatch.setattr("api.worker.SessionLocal", test_conftest.TestingSessionLocal)
     monkeypatch.setenv("LEADPILOT_WORKER_MAX_ATTEMPTS", "3")
 
-    def always_fail_targets(_targets):
+    def always_fail_targets(_targets, progress_callback=None):
         raise RuntimeError("provider unavailable")
 
     monkeypatch.setattr(batch_processor, "process_batch_targets", always_fail_targets)
@@ -161,3 +161,4 @@ def test_process_job_retries_when_all_targets_fail(db_session, monkeypatch):
     assert job.status == JobStatus.PENDING.value
     assert job.next_retry_at is not None
     assert "attempt 1/3 failed" in (job.error_message or "").lower()
+    assert "provider unavailable" in (job.error_message or "")
