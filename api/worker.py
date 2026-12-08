@@ -270,6 +270,7 @@ def recover_stuck_running_jobs(
 
 def process_job(job_id: int) -> None:
     db = SessionLocal()
+    clear_lead_progress = False
     try:
         job = db.query(Job).filter(Job.id == job_id).first()
         if not job:
@@ -301,6 +302,7 @@ def process_job(job_id: int) -> None:
         run_outcome = handler(db, job, targets, customer_id)
 
         if run_outcome.failed_targets > 0 and run_outcome.total_leads == 0:
+            clear_lead_progress = True
             example_errors = "; ".join((run_outcome.target_errors or [])[:3])
             raise RuntimeError(
                 f"All {run_outcome.failed_targets} target(s) failed. {example_errors}".strip()
@@ -328,6 +330,8 @@ def process_job(job_id: int) -> None:
         db.rollback()
         job = db.query(Job).filter(Job.id == job_id).first()
         if job:
+            if clear_lead_progress:
+                job.leads_found = 0
             outcome = _schedule_retry_or_fail(job, exc)
             db.commit()
             if outcome == "retrying":

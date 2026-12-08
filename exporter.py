@@ -51,10 +51,12 @@ def export_csv(df: pd.DataFrame, path: str = "data/leads.csv", source: str = "go
         'instagram', 'source', 'scraped_at'
     ]
 
-    # Filter for columns that actually exist in the dataframe
-    final_cols = [col for col in output_cols if col in df.columns]
+    if df.empty:
+        df = df.reindex(columns=output_cols)
+    else:
+        df = df[[col for col in output_cols if col in df.columns]]
 
-    df[final_cols].to_csv(path, index=False)
+    df.to_csv(path, index=False)
     logger.info("Exported %d leads to %s", len(df), path)
 
     return path

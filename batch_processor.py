@@ -6,6 +6,7 @@ Useful for scaling lead generation across multiple markets.
 
 import json
 import logging
+import os
 from datetime import datetime
 from main import run_pipeline
 
@@ -21,7 +22,7 @@ def load_batch_config(config_path: str = "batch_config.json") -> dict:
 def process_batch_targets(targets: list, progress_callback = None) -> list:
     """
     Process batch targets and return leads as list of dicts.
-    Used by the API for programmatic access.
+    Used by the API for programmatic access. Target errors propagate to the caller.
 
     Args:
         targets: List of dicts with 'city', 'category', 'limit' keys
@@ -38,23 +39,17 @@ def process_batch_targets(targets: list, progress_callback = None) -> list:
         category = target.get("category")
         limit = target.get("limit", 50)
 
-        try:
-            df = run_pipeline(
-                city=city,
-                category=category,
-                limit=limit,
-                dry_run=target.get("dry_run", False),
-                agent_mode=target.get("agent_mode", True),
-                progress_callback=progress_callback
-            )
+        df = run_pipeline(
+            city=city,
+            category=category,
+            limit=limit,
+            dry_run=target.get("dry_run", False),
+            agent_mode=target.get("agent_mode", True),
+            progress_callback=progress_callback
+        )
 
-            if not df.empty:
-                leads = df.to_dict('records')
-                all_leads.extend(leads)
-
-        except Exception as e:
-            logger.error("Error processing %s - %s: %s", city, category, e)
-            continue
+        if not df.empty:
+            all_leads.extend(df.to_dict('records'))
 
     return all_leads
 
@@ -147,6 +142,7 @@ def run_batch(batch_config: dict):
 
     # Save results json
     results_file = f"data/batch_results_{timestamp}.json"
+    os.makedirs("data", exist_ok=True)
 
     with open(results_file, "w") as f:
         json.dump(results, f, indent=2)
@@ -163,7 +159,10 @@ if __name__ == "__main__":
 
     try:
         config = load_batch_config(config_file)
-        run_batch(config)
     except FileNotFoundError:
         logger.error("Config file not found: %s", config_file)
         logger.info("Create a batch_config.json file. See README for format.")
+    else:
+        results = run_batch(config)
+        if any(result["status"] == "failed" for result in results):
+            sys.exit(1)
