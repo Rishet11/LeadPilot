@@ -1,6 +1,8 @@
+import csv
 import json
 import runpy
 import sys
+from datetime import datetime
 from unittest.mock import Mock
 
 import pytest
@@ -16,6 +18,34 @@ def test_cli_exits_with_error_when_apify_times_out(monkeypatch):
         main()
 
     assert error.value.code == 1
+
+
+def test_empty_maps_run_replaces_latest_csv_and_writes_timestamped_csv(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["main.py", "--find-emails"])
+    monkeypatch.setattr("apify_client.run_google_maps_scraper",
+                        lambda city, category, limit: {"run_id": "run", "dataset_id": "dataset"})
+    monkeypatch.setattr("apify_client.poll_run_status", lambda run_id, **kwargs: "SUCCEEDED")
+    monkeypatch.setattr("apify_client.fetch_dataset", Mock(side_effect=[[{"title": "Old Lead"}], []]))
+    clock = Mock()
+    clock.now.side_effect = [datetime(2026, 1, 1), datetime(2026, 1, 1, 0, 0, 1)]
+    monkeypatch.setattr("main.datetime", clock)
+
+    run_pipeline("Austin", "Dentist", 10, agent_mode=False)
+    data_dir = tmp_path / "data"
+    latest = data_dir / "leads.csv"
+    assert "Old Lead" in latest.read_text()
+
+    score = Mock()
+    monkeypatch.setattr("scorer.score_dataframe", score)
+    main()
+
+    for path in (latest, data_dir / "leads_20260101_000001.csv"):
+        with path.open(newline="") as csv_file:
+            rows = csv.DictReader(csv_file)
+            assert {"name", "email", "lead_score", "source"} <= set(rows.fieldnames)
+            assert list(rows) == []
+    score.assert_not_called()
 
 
 def test_batch_cli_writes_failure_report_and_exits_one(monkeypatch, tmp_path, caplog):

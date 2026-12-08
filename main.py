@@ -75,7 +75,6 @@ def run_pipeline(city: str, category: str, limit: int,
     )
     from cleaner import clean_dataframe, add_derived_columns
     from scorer import score_dataframe, load_config as load_scoring_config
-    from exporter import export_csv, print_summary
 
     logger.info("=" * 50)
     logger.info("LEADPILOT - Lead Generation Agent")
@@ -117,7 +116,7 @@ def run_pipeline(city: str, category: str, limit: int,
     logger.info("Cleaning and normalizing data...")
     df = clean_dataframe(raw_data)
     if df.empty:
-        print_summary(df)
+        _export_leads(df)
         return df
     df = add_derived_columns(df)
     logger.info("Cleaned data: %d unique leads", len(df))
@@ -168,7 +167,13 @@ def run_pipeline(city: str, category: str, limit: int,
         except Exception as e:
             logger.error("Agent mode failed: %s", e, exc_info=True)
 
-    # Step 6: Export
+    _export_leads(df)
+    return df
+
+
+def _export_leads(df):
+    from exporter import export_csv, print_summary
+
     logger.info("Exporting leads...")
 
     # Always export CSV
@@ -184,8 +189,6 @@ def run_pipeline(city: str, category: str, limit: int,
 
     logger.info("Pipeline complete!")
     logger.info("Output: %s", csv_path)
-
-    return df
 
 
 def main():

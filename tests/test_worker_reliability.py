@@ -2,6 +2,7 @@
 
 import json
 from datetime import datetime, timedelta
+from unittest.mock import Mock
 
 import apify_client
 import pytest
@@ -158,6 +159,31 @@ def test_process_job_completes_with_zero_leads_for_empty_dataset(db_session, mon
     assert job.error_message is None
     assert job.next_retry_at is None
     assert db_session.query(Lead).count() == 0
+
+
+def test_process_job_preserves_committed_lead_count_when_usage_update_fails(db_session, monkeypatch):
+    monkeypatch.setattr("api.worker.SessionLocal", test_conftest.TestingSessionLocal)
+    monkeypatch.setenv("LEADPILOT_WORKER_MAX_ATTEMPTS", "1")
+    monkeypatch.setattr("batch_processor.process_batch_targets",
+                        Mock(return_value=[{"name": "Saved Lead"}]))
+    monkeypatch.setattr("api.worker.increment_usage", Mock(side_effect=RuntimeError("usage update failed")))
+
+    job = Job(
+        customer_id=1,
+        job_type="google_maps",
+        targets=json.dumps([{"city": "Austin", "category": "Dentist", "limit": 10}]),
+        status=JobStatus.PENDING.value,
+    )
+    db_session.add(job)
+    db_session.commit()
+
+    process_job(job.id)
+    db_session.refresh(job)
+
+    assert job.status == JobStatus.FAILED.value
+    assert "usage update failed" in (job.error_message or "")
+    assert db_session.query(Lead).one().name == "Saved Lead"
+    assert job.leads_found == 1
 
 
 @pytest.mark.parametrize("max_attempts, expected_status", [(3, JobStatus.PENDING), (1, JobStatus.FAILED)])
