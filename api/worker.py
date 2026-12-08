@@ -328,6 +328,7 @@ def process_job(job_id: int) -> None:
         db.rollback()
         job = db.query(Job).filter(Job.id == job_id).first()
         if job:
+            job.leads_found = 0
             outcome = _schedule_retry_or_fail(job, exc)
             db.commit()
             if outcome == "retrying":

@@ -6,6 +6,7 @@ Useful for scaling lead generation across multiple markets.
 
 import json
 import logging
+import os
 from datetime import datetime
 from main import run_pipeline
 
@@ -141,6 +142,7 @@ def run_batch(batch_config: dict):
 
     # Save results json
     results_file = f"data/batch_results_{timestamp}.json"
+    os.makedirs("data", exist_ok=True)
 
     with open(results_file, "w") as f:
         json.dump(results, f, indent=2)
@@ -157,7 +159,10 @@ if __name__ == "__main__":
 
     try:
         config = load_batch_config(config_file)
-        run_batch(config)
     except FileNotFoundError:
         logger.error("Config file not found: %s", config_file)
         logger.info("Create a batch_config.json file. See README for format.")
+    else:
+        results = run_batch(config)
+        if any(result["status"] == "failed" for result in results):
+            sys.exit(1)

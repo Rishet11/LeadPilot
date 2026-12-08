@@ -116,6 +116,9 @@ def run_pipeline(city: str, category: str, limit: int,
     # Step 2: Clean data
     logger.info("Cleaning and normalizing data...")
     df = clean_dataframe(raw_data)
+    if df.empty:
+        print_summary(df)
+        return df
     df = add_derived_columns(df)
     logger.info("Cleaned data: %d unique leads", len(df))
 
